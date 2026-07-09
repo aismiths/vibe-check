@@ -1,0 +1,67 @@
+name: 'Vibe Check'
+description: 'Scan your AI-built project for common issues before launch — from the Smith rescue community'
+author: 'Smith Community'
+branding:
+  icon: 'check-circle'
+  color: 'purple'
+
+inputs:
+  fail_on:
+    description: 'Minimum severity that fails the workflow: critical, high, medium, low, or none'
+    required: false
+    default: 'critical'
+  comment_on_pr:
+    description: 'Post (and keep updated) a summary comment on the pull request'
+    required: false
+    default: 'true'
+  working_directory:
+    description: 'Directory to scan'
+    required: false
+    default: '.'
+  smith_check_version:
+    description: 'Version of smith-check to run, e.g. "latest" or "1.0.3"'
+    required: false
+    default: 'latest'
+  github_token:
+    description: 'Token used to post the PR comment. Defaults to the workflow token.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: 'Rescue score out of 100'
+    value: ${{ steps.evaluate.outputs.score }}
+  failing:
+    description: 'Number of failing checks'
+    value: ${{ steps.evaluate.outputs.failing }}
+  warnings:
+    description: 'Number of warning checks'
+    value: ${{ steps.evaluate.outputs.warnings }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run smith-check
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        SMITH_CHECK_VERSION: ${{ inputs.smith_check_version }}
+        RESULTS_PATH: ${{ runner.temp }}/vibe-check-results.json
+      run: |
+        if ! [[ "$SMITH_CHECK_VERSION" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+          echo "::error::smith_check_version must be a plain version string (e.g. \"latest\" or \"1.0.3\"), got: $SMITH_CHECK_VERSION"
+          exit 1
+        fi
+        npx --yes "smith-check@$SMITH_CHECK_VERSION" --json --no-share > "$RESULTS_PATH"
+
+    - name: Evaluate results
+      id: evaluate
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        RESULTS_PATH: ${{ runner.temp }}/vibe-check-results.json
+        FAIL_ON: ${{ inputs.fail_on }}
+        COMMENT_ON_PR: ${{ inputs.comment_on_pr }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: node "$ACTION_PATH/scripts/report.js"

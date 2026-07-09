@@ -1,0 +1,34 @@
+name: Self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dogfood:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Vibe Check on itself
+        id: vibe
+        uses: ./
+        with:
+          fail_on: none # this repo isn't a Next.js/Supabase app — we're testing the action runs cleanly, not its findings
+          comment_on_pr: true
+
+      - name: Assert outputs are sane
+        shell: bash
+        env:
+          SCORE: ${{ steps.vibe.outputs.score }}
+          FAILING: ${{ steps.vibe.outputs.failing }}
+          WARNINGS: ${{ steps.vibe.outputs.warnings }}
+        run: |
+          echo "score=$SCORE failing=$FAILING warnings=$WARNINGS"
+          if ! [[ "$SCORE" =~ ^[0-9]+$ ]]; then
+            echo "::error::score output is not a number — action or upstream smith-check output shape may have changed"
+            exit 1
+          fi
